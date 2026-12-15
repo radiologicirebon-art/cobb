@@ -30,6 +30,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--wa);outline-off
 .row{display:flex;gap:8px;margin:12px 0}.row button{flex:1}
 #info{margin:10px 0;padding:8px 10px;border-left:3px solid var(--ac);background:#12191d;font-size:12.5px;min-height:38px}
 #info.w{border-color:var(--wa)}
+#cobbList>div{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:4px 8px;margin:4px 0;border:1px solid var(--line);border-radius:5px;cursor:pointer}#cobbList .on{border-color:var(--wa)}#cobbList b{font-size:16px;margin-left:auto}#cobbList button{padding:2px 7px}
 hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .note{color:var(--mu);font-size:11.5px}
 main{display:flex;flex-direction:column;min-width:0;height:100vh}
@@ -62,9 +63,11 @@ canvas{touch-action:none;max-height:none;height:auto;display:none;max-width:min(
   <div class="chk"><input type="checkbox" id="inv"><label for="inv">Negatif (invert)</label></div>
 
   <hr>
-  <div class="row"><button id="cobbBtn">Ukur sudut Cobb</button><button id="cobbReset">Reset</button></div>
-  <div class="note" id="cobbNote">Aktifkan, lalu klik 2 titik pada endplate atas vertebra teratas kurva dan 2 titik pada endplate bawah vertebra terbawah. Seret titik mana pun untuk menggeser posisinya; sudut ikut diperbarui. Tekan Reset untuk mengulang.</div>
-  <div id="cobb" style="font-size:20px;font-weight:600;margin:6px 0"></div>
+  <div class="row"><button id="cobbBtn">Ukur sudut Cobb</button><button id="cobbNew">+ Kurva baru</button><button id="cobbReset">Reset</button></div>
+  <div class="note" id="cobbNote">Aktifkan, lalu klik 2 titik di endplate atas vertebra teratas kurva dan 2 titik di endplate bawah vertebra terbawah. Hasil sudut tampil langsung di gambar. Seret titik untuk menggeser. Pakai &quot;+ Kurva baru&quot; untuk kurva kedua (mis. thoracal dan lumbal).</div>
+  <div id="cobbList"></div>
+  <div class="chk"><input type="checkbox" id="perp" checked><label for="perp">Tampilkan garis tegak lurus</label></div>
+  <div class="chk"><input type="checkbox" id="expOv" checked><label for="expOv">Sertakan hasil Cobb di PNG</label></div>
 
   <div class="row"><button class="p" id="save">Simpan PNG</button></div>
   <p class="note">Konsep awal. Ini alat bantu visual, bukan pengganti stitching resmi pada mesin DR/CR atau long-cassette. Pengukuran klinis butuh kalibrasi (marker/penggaris) dan penilaian dokter radiologi.</p>
@@ -155,7 +158,7 @@ function syncUI(){
   $('vo').textContent=S.ov+' px';$('vd').textContent=S.dx+' px';$('vr').textContent=S.rot.toFixed(2)+'°';
 }
 
-function draw(over=true){
+function draw(over=true,handles=true){
   if(!(im[0]&&im[1]))return;
   const g=geom(),c=$('cv');
   c.width=Math.round(g.W);c.height=Math.round(g.H);
@@ -182,63 +185,120 @@ function draw(over=true){
   x.drawImage(bc,-g.w2/2,0);
   x.restore();
 
-  if(over&&S.pts.length){
-    const u=g.W/700;
-    x.lineWidth=2*u;x.strokeStyle='#e9b44c';x.fillStyle='#e9b44c';
-    S.pts.forEach(p=>{
-      x.beginPath();x.arc(p[0],p[1],6*u,0,7);x.stroke();
-      x.beginPath();x.arc(p[0],p[1],2*u,0,7);x.fill();
-    });
-    for(let i=0;i+1<S.pts.length;i+=2){
-      x.beginPath();x.moveTo(...S.pts[i]);x.lineTo(...S.pts[i+1]);x.stroke();
-    }
-  }
+  if(over)drawCobb(x,g.W,handles);
   const f=`brightness(${$('br').value/100}) contrast(${$('co').value/100})${$('inv').checked?' invert(1)':''}`;
   c.style.filter=f;
 }
 
-function cobbAngle(){
-  const p=S.pts;
-  if(p.length<4){$('cobb').textContent='';return}
+S.cv=[[]];S.act=0;
+const CC='#f2e24a';
+function ang(p){
+  if(p.length<4)return null;
   const v1=[p[1][0]-p[0][0],p[1][1]-p[0][1]],v2=[p[3][0]-p[2][0],p[3][1]-p[2][1]];
   const cs=Math.abs(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2));
-  $('cobb').textContent='Cobb ≈ '+(Math.acos(Math.min(1,cs))*180/Math.PI).toFixed(1)+'°';
+  return Math.acos(Math.min(1,cs))*180/Math.PI;
 }
-
-let drag=-1;
+function drawCobb(x,W,handles){
+  const u=W/700,xs=[];
+  S.cv.forEach(p=>p.forEach(q=>xs.push(q[0])));
+  S.cv.forEach((p,ci)=>{
+    x.lineWidth=1.6*u;x.strokeStyle=CC;x.fillStyle=CC;x.lineJoin='round';
+    for(let i=0;i+1<p.length;i+=2){x.beginPath();x.moveTo(...p[i]);x.lineTo(...p[i+1]);x.stroke()}
+    const a=ang(p);
+    if(a!==null){
+      const v1=[p[1][0]-p[0][0],p[1][1]-p[0][1]],v2=[p[3][0]-p[2][0],p[3][1]-p[2][1]];
+      const l1=Math.hypot(...v1),l2=Math.hypot(...v2);
+      const m1=[(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2],m2=[(p[2][0]+p[3][0])/2,(p[2][1]+p[3][1])/2];
+      if($('perp').checked){
+        const n1=[-v1[1]/l1,v1[0]/l1],n2=[-v2[1]/l2,v2[0]/l2],d=[m2[0]-m1[0],m2[1]-m1[1]];
+        const cr=n1[0]*n2[1]-n1[1]*n2[0];
+        const t=cr?(d[0]*n2[1]-d[1]*n2[0])/cr:1e9;
+        let e1,e2;
+        if(Math.abs(t)<W&&Math.abs(cr)>.02){e1=e2=[m1[0]+t*n1[0],m1[1]+t*n1[1]]}
+        else{
+          const L=Math.hypot(...d)/2,s1=(n1[0]*d[0]+n1[1]*d[1])<0?-1:1,s2=(n2[0]*d[0]+n2[1]*d[1])<0?1:-1;
+          e1=[m1[0]+s1*n1[0]*L,m1[1]+s1*n1[1]*L];e2=[m2[0]+s2*n2[0]*L,m2[1]+s2*n2[1]*L];
+        }
+        [[m1,e1,v1,l1],[m2,e2,v2,l2]].forEach(([m,e,v,l])=>{
+          x.beginPath();x.moveTo(...m);x.lineTo(...e);x.stroke();
+          const bl=Math.hypot(e[0]-m[0],e[1]-m[1]);
+          if(bl>1){
+            const b=[(e[0]-m[0])/bl,(e[1]-m[1])/bl],c=[v[0]/l,v[1]/l],z=8*u;
+            x.beginPath();x.moveTo(m[0]+b[0]*z,m[1]+b[1]*z);
+            x.lineTo(m[0]+(b[0]+c[0])*z,m[1]+(b[1]+c[1])*z);
+            x.lineTo(m[0]+c[0]*z,m[1]+c[1]*z);x.stroke();
+          }
+        });
+      }
+      const tx=Math.min(Math.max(...xs)+14*u,W-135*u),ty=(m1[1]+m2[1])/2;
+      x.font=(15*u)+'px "IBM Plex Sans",sans-serif';x.textBaseline='middle';
+      const txt='Angle : '+a.toFixed(1)+' deg';
+      x.lineWidth=3.5*u;x.strokeStyle='#000';x.strokeText(txt,tx,ty);
+      x.fillStyle='#fff';x.fillText(txt,tx,ty);
+    }
+    if(handles&&S.cobb){
+      x.lineWidth=1.6*u;x.strokeStyle=ci===S.act?'#e9b44c':'#9aa';x.fillStyle=x.strokeStyle;
+      p.forEach(q=>{
+        x.beginPath();x.arc(q[0],q[1],6*u,0,7);x.stroke();
+        x.beginPath();x.arc(q[0],q[1],2*u,0,7);x.fill();
+      });
+    }
+  });
+}
+function list(){
+  $('cobbList').innerHTML=S.cv.map((p,i)=>{
+    const a=ang(p);
+    return '<div class="'+(i===S.act?'on':'')+'" data-i="'+i+'"><span>Kurva '+(i+1)+'</span><b>'+(a===null?'–':a.toFixed(1)+'°')+'</b><button data-d="'+i+'" aria-label="Hapus kurva '+(i+1)+'">✕</button></div>';
+  }).join('');
+}
+$('cobbList').onclick=e=>{
+  const d=e.target.dataset.d;
+  if(d!==undefined){S.cv.splice(+d,1);if(!S.cv.length)S.cv=[[]];S.act=Math.min(S.act,S.cv.length-1)}
+  else{const r=e.target.closest('[data-i]');if(r)S.act=+r.dataset.i}
+  list();draw();
+};
+let drag=null;
 function pos(e){
   const c=$('cv'),r=c.getBoundingClientRect(),k=c.width/r.width;
   return[(e.clientX-r.left)*k,(e.clientY-r.top)*k,k];
 }
 function hit(x,y,k){
-  let h=-1,bd=18*k;
-  S.pts.forEach((p,i)=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<bd){bd=d;h=i}});
+  let h=null,bd=18*k;
+  S.cv.forEach((p,ci)=>p.forEach((q,pi)=>{const d=Math.hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;h=[ci,pi]}}));
   return h;
 }
 $('cv').onpointerdown=e=>{
   if(!S.cobb)return;
   const[x,y,k]=pos(e);
   let h=hit(x,y,k);
-  if(h<0){
-    if(S.pts.length>=4)return;
-    S.pts.push([x,y]);h=S.pts.length-1;
+  if(!h){
+    const c=S.cv[S.act];
+    if(c.length>=4)return;
+    c.push([x,y]);h=[S.act,c.length-1];
   }
-  drag=h;$('cv').setPointerCapture(e.pointerId);
-  cobbAngle();draw();
+  S.act=h[0];drag=h;$('cv').setPointerCapture(e.pointerId);
+  list();draw();
 };
 $('cv').onpointermove=e=>{
   if(!S.cobb)return;
   const[x,y,k]=pos(e);
-  if(drag>=0){S.pts[drag]=[x,y];cobbAngle();draw();return}
-  $('cv').style.cursor=hit(x,y,k)>=0?'grab':(S.pts.length<4?'crosshair':'default');
+  if(drag){S.cv[drag[0]][drag[1]]=[x,y];list();draw();return}
+  $('cv').style.cursor=hit(x,y,k)?'grab':(S.cv[S.act].length<4?'crosshair':'default');
 };
-$('cv').onpointerup=$('cv').onpointercancel=()=>{drag=-1};
-$('cobbBtn').onclick=()=>{
-  S.cobb=!S.cobb;
-  $('cobbBtn').classList.toggle('p',S.cobb);
-  $('cv').style.cursor=S.cobb?'crosshair':'default';
+$('cv').onpointerup=$('cv').onpointercancel=()=>{drag=null};
+function setCobb(v){
+  S.cobb=v;$('cobbBtn').classList.toggle('p',v);
+  $('cv').style.cursor=v?'crosshair':'default';draw();
+}
+$('cobbBtn').onclick=()=>setCobb(!S.cobb);
+$('cobbNew').onclick=()=>{
+  if(S.cv.length>=6)return;
+  if(S.cv[S.cv.length-1].length)S.cv.push([]);
+  S.act=S.cv.length-1;list();setCobb(true);
 };
-$('cobbReset').onclick=()=>{S.pts=[];cobbAngle();draw()};
+$('cobbReset').onclick=()=>{S.cv=[[]];S.act=0;list();draw()};
+['perp'].forEach(id=>$(id).onchange=()=>draw());
+list();
 
 $('ov').oninput=e=>{S.ov=+e.target.value;$('vo').textContent=S.ov+' px';draw()};
 $('dx').oninput=e=>{S.dx=+e.target.value;$('vd').textContent=S.dx+' px';draw()};
@@ -255,7 +315,7 @@ $('swap').onclick=()=>{
 };
 $('save').onclick=()=>{
   if(!(im[0]&&im[1]))return;
-  draw(false);$('cv').style.filter='none';
+  draw($('expOv').checked,false);$('cv').style.filter='none';
   $('cv').toBlob(bl=>{
     const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download='whole-spine.png';a.click();
     draw();
