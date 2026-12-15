@@ -35,7 +35,7 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 main{display:flex;flex-direction:column;min-width:0;height:100vh}
 #stage{flex:1;overflow:auto;display:flex;justify-content:center;padding:20px;background:#050607}
 #empty{margin:auto;color:var(--mu);text-align:center;max-width:320px}
-canvas{max-height:none;height:auto;display:none;max-width:min(100%,520px);box-shadow:0 0 0 1px var(--line)}
+canvas{touch-action:none;max-height:none;height:auto;display:none;max-width:min(100%,520px);box-shadow:0 0 0 1px var(--line)}
 @media(max-width:820px){body{grid-template-columns:1fr;height:auto}aside{border-right:0;border-bottom:1px solid var(--line)}main{height:90vh}}
 </style>
 </head>
@@ -63,7 +63,7 @@ canvas{max-height:none;height:auto;display:none;max-width:min(100%,520px);box-sh
 
   <hr>
   <div class="row"><button id="cobbBtn">Ukur sudut Cobb</button><button id="cobbReset">Reset</button></div>
-  <div class="note" id="cobbNote">Aktifkan, lalu klik 2 titik pada endplate atas vertebra teratas kurva dan 2 titik pada endplate bawah vertebra terbawah.</div>
+  <div class="note" id="cobbNote">Aktifkan, lalu klik 2 titik pada endplate atas vertebra teratas kurva dan 2 titik pada endplate bawah vertebra terbawah. Seret titik mana pun untuk menggeser posisinya; sudut ikut diperbarui. Tekan Reset untuk mengulang.</div>
   <div id="cobb" style="font-size:20px;font-weight:600;margin:6px 0"></div>
 
   <div class="row"><button class="p" id="save">Simpan PNG</button></div>
@@ -185,7 +185,10 @@ function draw(over=true){
   if(over&&S.pts.length){
     const u=g.W/700;
     x.lineWidth=2*u;x.strokeStyle='#e9b44c';x.fillStyle='#e9b44c';
-    S.pts.forEach(p=>{x.beginPath();x.arc(p[0],p[1],4*u,0,7);x.fill()});
+    S.pts.forEach(p=>{
+      x.beginPath();x.arc(p[0],p[1],6*u,0,7);x.stroke();
+      x.beginPath();x.arc(p[0],p[1],2*u,0,7);x.fill();
+    });
     for(let i=0;i+1<S.pts.length;i+=2){
       x.beginPath();x.moveTo(...S.pts[i]);x.lineTo(...S.pts[i+1]);x.stroke();
     }
@@ -202,13 +205,34 @@ function cobbAngle(){
   $('cobb').textContent='Cobb ≈ '+(Math.acos(Math.min(1,cs))*180/Math.PI).toFixed(1)+'°';
 }
 
-$('cv').onclick=e=>{
+let drag=-1;
+function pos(e){
+  const c=$('cv'),r=c.getBoundingClientRect(),k=c.width/r.width;
+  return[(e.clientX-r.left)*k,(e.clientY-r.top)*k,k];
+}
+function hit(x,y,k){
+  let h=-1,bd=18*k;
+  S.pts.forEach((p,i)=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<bd){bd=d;h=i}});
+  return h;
+}
+$('cv').onpointerdown=e=>{
   if(!S.cobb)return;
-  const c=$('cv'),r=c.getBoundingClientRect();
-  if(S.pts.length>=4)S.pts=[];
-  S.pts.push([(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]);
+  const[x,y,k]=pos(e);
+  let h=hit(x,y,k);
+  if(h<0){
+    if(S.pts.length>=4)return;
+    S.pts.push([x,y]);h=S.pts.length-1;
+  }
+  drag=h;$('cv').setPointerCapture(e.pointerId);
   cobbAngle();draw();
 };
+$('cv').onpointermove=e=>{
+  if(!S.cobb)return;
+  const[x,y,k]=pos(e);
+  if(drag>=0){S.pts[drag]=[x,y];cobbAngle();draw();return}
+  $('cv').style.cursor=hit(x,y,k)>=0?'grab':(S.pts.length<4?'crosshair':'default');
+};
+$('cv').onpointerup=$('cv').onpointercancel=()=>{drag=-1};
 $('cobbBtn').onclick=()=>{
   S.cobb=!S.cobb;
   $('cobbBtn').classList.toggle('p',S.cobb);
