@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whole Spine Stitcher – Thoracolumbal</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e1215;--panel:#171d22;--line:#2a343c;--tx:#dbe4ea;--mu:#8a9aa6;--ac:#6fd3c4;--wa:#e9b44c}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.45 "IBM Plex Sans",system-ui,sans-serif;display:grid;grid-template-columns:330px 1fr}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:18px;overflow:auto}
+h1{font-size:17px;margin:0 0 4px}
+p.s{color:var(--mu);margin:0 0 16px;font-size:12.5px}
+.dz{display:flex;gap:10px;align-items:center;border:1px dashed var(--line);border-radius:6px;padding:10px;margin-bottom:8px;cursor:pointer}
+.dz.ok{border-style:solid;border-color:var(--ac)}
+.dz.over{background:#1d2a2e}
+.dz img{width:44px;height:56px;object-fit:cover;border-radius:3px;background:#000}
+.dz b{display:block}.dz span{color:var(--mu);font-size:12px}
+.dz input{display:none}
+label.r{display:block;margin:12px 0 2px;color:var(--mu);font-size:12.5px}
+label.r em{float:right;font-style:normal;color:var(--tx)}
+input[type=range]{width:100%;accent-color:var(--ac)}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0}
+button{background:#222c33;color:var(--tx);border:1px solid var(--line);border-radius:5px;padding:8px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--ac)}
+button.p{background:var(--ac);color:#06201c;border-color:var(--ac);font-weight:600}
+button:focus-visible,input:focus-visible{outline:2px solid var(--wa);outline-offset:2px}
+.row{display:flex;gap:8px;margin:12px 0}.row button{flex:1}
+#info{margin:10px 0;padding:8px 10px;border-left:3px solid var(--ac);background:#12191d;font-size:12.5px;min-height:38px}
+#info.w{border-color:var(--wa)}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.note{color:var(--mu);font-size:11.5px}
+main{display:flex;flex-direction:column;min-width:0;height:100vh}
+#stage{flex:1;overflow:auto;display:flex;justify-content:center;padding:20px;background:#050607}
+#empty{margin:auto;color:var(--mu);text-align:center;max-width:320px}
+canvas{max-height:none;height:auto;display:none;max-width:min(100%,520px);box-shadow:0 0 0 1px var(--line)}
+@media(max-width:820px){body{grid-template-columns:1fr;height:auto}aside{border-right:0;border-bottom:1px solid var(--line)}main{height:90vh}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Whole Spine Stitcher</h1>
+  <p class="s">Gabungkan foto thoracal dan lumbal menjadi satu gambar whole spine di browser. Data tidak diunggah ke mana pun.</p>
+
+  <label class="dz" id="dz0"><img id="th0" hidden alt=""><div><b>1. Thoracal (atas)</b><span>Klik atau seret foto ke sini</span></div><input type="file" accept="image/*" id="f0"></label>
+  <label class="dz" id="dz1"><img id="th1" hidden alt=""><div><b>2. Lumbal (bawah)</b><span>Klik atau seret foto ke sini</span></div><input type="file" accept="image/*" id="f1"></label>
+
+  <div class="row"><button class="p" id="auto">Gabung otomatis</button><button id="swap">Tukar atas/bawah</button></div>
+  <div id="info">Muat dua foto, lalu alat mencari area tumpang tindih (vertebra yang sama di kedua foto).</div>
+
+  <label class="r">Tumpang tindih vertikal <em id="vo">0</em></label><input type="range" id="ov" min="0" max="1000" value="0">
+  <label class="r">Geser horizontal <em id="vd">0</em></label><input type="range" id="dx" min="-100" max="100" value="0">
+  <label class="r">Rotasi lumbal <em id="vr">0°</em></label><input type="range" id="rot" min="-5" max="5" step="0.05" value="0">
+  <div class="chk"><input type="checkbox" id="fit" checked><label for="fit">Samakan lebar lumbal dengan thoracal</label></div>
+  <div class="chk"><input type="checkbox" id="match"><label for="match">Samakan kecerahan sambungan</label></div>
+
+  <hr>
+  <label class="r">Kecerahan <em></em></label><input type="range" id="br" min="50" max="170" value="100">
+  <label class="r">Kontras <em></em></label><input type="range" id="co" min="50" max="220" value="100">
+  <div class="chk"><input type="checkbox" id="inv"><label for="inv">Negatif (invert)</label></div>
+
+  <hr>
+  <div class="row"><button id="cobbBtn">Ukur sudut Cobb</button><button id="cobbReset">Reset</button></div>
+  <div class="note" id="cobbNote">Aktifkan, lalu klik 2 titik pada endplate atas vertebra teratas kurva dan 2 titik pada endplate bawah vertebra terbawah.</div>
+  <div id="cobb" style="font-size:20px;font-weight:600;margin:6px 0"></div>
+
+  <div class="row"><button class="p" id="save">Simpan PNG</button></div>
+  <p class="note">Konsep awal. Ini alat bantu visual, bukan pengganti stitching resmi pada mesin DR/CR atau long-cassette. Pengukuran klinis butuh kalibrasi (marker/penggaris) dan penilaian dokter radiologi.</p>
+</aside>
+
+<main>
+  <div id="stage">
+    <div id="empty">Hasil whole spine tampil di sini.<br>Urutan: thoracal di atas, lumbal di bawah.</div>
+    <canvas id="cv"></canvas>
+  </div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const im=[null,null];
+const S={ov:0,dx:0,rot:0,fit:true,match:false,br:1,cobb:false,pts:[]};
+
+function load(i,file){
+  if(!file)return;
+  const img=new Image();
+  img.onload=()=>{
+    im[i]=img;$('th'+i).src=img.src;$('th'+i).hidden=false;$('dz'+i).classList.add('ok');
+    if(im[0]&&im[1])auto();
+  };
+  img.src=URL.createObjectURL(file);
+}
+[0,1].forEach(i=>{
+  const dz=$('dz'+i);
+  $('f'+i).onchange=e=>load(i,e.target.files[0]);
+  dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};
+  dz.ondragleave=()=>dz.classList.remove('over');
+  dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');load(i,e.dataTransfer.files[0])};
+});
+
+function geom(){
+  const a=im[0],b=im[1],w1=a.naturalWidth,h1=a.naturalHeight;
+  const s=S.fit?w1/b.naturalWidth:1,w2=b.naturalWidth*s,h2=b.naturalHeight*s;
+  return{w1,h1,w2,h2,W:Math.max(w1,w2),H:h1+h2-S.ov};
+}
+
+function gray(img,w,h){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d');x.drawImage(img,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+  for(let i=0;i<g.length;i++)g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  return g;
+}
+
+function auto(){
+  const info=$('info');info.className='';info.textContent='Mencari sambungan...';
+  setTimeout(()=>{
+    const a=im[0],b=im[1],ws=160,k=ws/a.naturalWidth;
+    const h1=Math.round(a.naturalHeight*k),h2=Math.round(b.naturalHeight*ws/b.naturalWidth);
+    const g1=gray(a,ws,h1),g2=gray(b,ws,h2);
+    const mh=Math.min(h1,h2),minO=Math.max(6,Math.floor(mh*.04)),maxO=Math.floor(mh*.45),R=12;
+    let best=-2,bo=minO,bd=0;
+    for(let o=minO;o<=maxO;o++)for(let d=-R;d<=R;d++){
+      let n=0,sa=0,sb=0,saa=0,sbb=0,sab=0;
+      const x0=Math.max(0,d),x1=Math.min(ws,ws+d);
+      for(let y=0;y<o;y+=2){
+        const r1=(h1-o+y)*ws,r2=y*ws;
+        for(let x=x0;x<x1;x+=2){
+          const p=g1[r1+x],q=g2[r2+x-d];
+          n++;sa+=p;sb+=q;saa+=p*p;sbb+=q*q;sab+=p*q;
+        }
+      }
+      if(n<200)continue;
+      const den=Math.sqrt((n*saa-sa*sa)*(n*sbb-sb*sb));
+      if(den<1e-6)continue;
+      const v=(n*sab-sa*sb)/den;
+      if(v>best){best=v;bo=o;bd=d}
+    }
+    let m1=0,m2=0;
+    for(let y=0;y<bo;y++)for(let x=0;x<ws;x++){m1+=g1[(h1-bo+y)*ws+x];m2+=g2[y*ws+x]}
+    S.br=Math.min(1.6,Math.max(.6,m1/Math.max(m2,1)));
+    S.ov=Math.round(bo/k);S.dx=Math.round(bd/k);S.rot=0;
+    syncUI();draw();
+    if(best>=.55){info.textContent='Sambungan ditemukan (kecocokan '+Math.round(best*100)+'%). Periksa dan atur manual bila perlu.';}
+    else{info.className='w';info.textContent='Kecocokan rendah ('+Math.round(Math.max(best,0)*100)+'%). Pastikan kedua foto memiliki vertebra yang sama di area tumpang tindih, lalu atur manual.';}
+  },30);
+}
+
+function syncUI(){
+  const g=geom();
+  $('ov').max=Math.round(Math.min(g.h1,g.h2)*.6);
+  $('dx').min=-Math.round(g.W*.1);$('dx').max=Math.round(g.W*.1);
+  $('ov').value=S.ov;$('dx').value=S.dx;$('rot').value=S.rot;
+  $('vo').textContent=S.ov+' px';$('vd').textContent=S.dx+' px';$('vr').textContent=S.rot.toFixed(2)+'°';
+}
+
+function draw(over=true){
+  if(!(im[0]&&im[1]))return;
+  const g=geom(),c=$('cv');
+  c.width=Math.round(g.W);c.height=Math.round(g.H);
+  c.style.display='block';$('empty').style.display='none';
+  const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);
+  x.drawImage(im[0],(g.W-g.w1)/2,0,g.w1,g.h1);
+
+  const bc=document.createElement('canvas');bc.width=Math.round(g.w2);bc.height=Math.round(g.h2);
+  const b=bc.getContext('2d');
+  if(S.match)b.filter='brightness('+S.br+')';
+  b.drawImage(im[1],0,0,bc.width,bc.height);
+  b.filter='none';
+  const o=Math.min(S.ov,bc.height);
+  if(o>0){
+    b.globalCompositeOperation='destination-in';
+    const gr=b.createLinearGradient(0,0,0,o);
+    gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,1)');
+    b.fillStyle=gr;b.fillRect(0,0,bc.width,bc.height);
+  }
+  x.save();
+  x.translate((g.W-g.w2)/2+S.dx+g.w2/2,g.h1-S.ov);
+  x.rotate(S.rot*Math.PI/180);
+  x.drawImage(bc,-g.w2/2,0);
+  x.restore();
+
+  if(over&&S.pts.length){
+    const u=g.W/700;
+    x.lineWidth=2*u;x.strokeStyle='#e9b44c';x.fillStyle='#e9b44c';
+    S.pts.forEach(p=>{x.beginPath();x.arc(p[0],p[1],4*u,0,7);x.fill()});
+    for(let i=0;i+1<S.pts.length;i+=2){
+      x.beginPath();x.moveTo(...S.pts[i]);x.lineTo(...S.pts[i+1]);x.stroke();
+    }
+  }
+  const f=`brightness(${$('br').value/100}) contrast(${$('co').value/100})${$('inv').checked?' invert(1)':''}`;
+  c.style.filter=f;
+}
+
+function cobbAngle(){
+  const p=S.pts;
+  if(p.length<4){$('cobb').textContent='';return}
+  const v1=[p[1][0]-p[0][0],p[1][1]-p[0][1]],v2=[p[3][0]-p[2][0],p[3][1]-p[2][1]];
+  const cs=Math.abs(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2));
+  $('cobb').textContent='Cobb ≈ '+(Math.acos(Math.min(1,cs))*180/Math.PI).toFixed(1)+'°';
+}
+
+$('cv').onclick=e=>{
+  if(!S.cobb)return;
+  const c=$('cv'),r=c.getBoundingClientRect();
+  if(S.pts.length>=4)S.pts=[];
+  S.pts.push([(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]);
+  cobbAngle();draw();
+};
+$('cobbBtn').onclick=()=>{
+  S.cobb=!S.cobb;
+  $('cobbBtn').classList.toggle('p',S.cobb);
+  $('cv').style.cursor=S.cobb?'crosshair':'default';
+};
+$('cobbReset').onclick=()=>{S.pts=[];cobbAngle();draw()};
+
+$('ov').oninput=e=>{S.ov=+e.target.value;$('vo').textContent=S.ov+' px';draw()};
+$('dx').oninput=e=>{S.dx=+e.target.value;$('vd').textContent=S.dx+' px';draw()};
+$('rot').oninput=e=>{S.rot=+e.target.value;$('vr').textContent=S.rot.toFixed(2)+'°';draw()};
+$('fit').onchange=e=>{S.fit=e.target.checked;if(im[0]&&im[1])auto()};
+$('match').onchange=e=>{S.match=e.target.checked;draw()};
+['br','co','inv'].forEach(id=>$(id).oninput=()=>{if(im[0]&&im[1])draw()});
+$('inv').onchange=()=>draw();
+$('auto').onclick=()=>{if(im[0]&&im[1])auto();else{$('info').className='w';$('info').textContent='Muat foto thoracal dan lumbal terlebih dahulu.'}};
+$('swap').onclick=()=>{
+  [im[0],im[1]]=[im[1],im[0]];
+  const s0=$('th0').src,s1=$('th1').src;$('th0').src=s1;$('th1').src=s0;
+  if(im[0]&&im[1])auto();
+};
+$('save').onclick=()=>{
+  if(!(im[0]&&im[1]))return;
+  draw(false);$('cv').style.filter='none';
+  $('cv').toBlob(bl=>{
+    const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download='whole-spine.png';a.click();
+    draw();
+  });
+};
+</script>
+</body>
+</html>
