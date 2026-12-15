@@ -66,6 +66,7 @@ canvas{touch-action:none;max-height:none;height:auto;display:none;max-width:min(
   <div class="row"><button id="cobbBtn">Ukur sudut Cobb</button><button id="cobbNew">+ Kurva baru</button><button id="cobbReset">Reset</button></div>
   <div class="note" id="cobbNote">Aktifkan, lalu klik 2 titik di endplate atas vertebra teratas kurva dan 2 titik di endplate bawah vertebra terbawah. Hasil sudut tampil langsung di gambar. Seret titik untuk menggeser. Pakai &quot;+ Kurva baru&quot; untuk kurva kedua (mis. thoracal dan lumbal).</div>
   <div id="cobbList"></div>
+  <label class="r">Ukuran tulisan hasil <em></em></label><input type="range" id="fs" min="14" max="70" value="32">
   <div class="chk"><input type="checkbox" id="perp" checked><label for="perp">Tampilkan garis tegak lurus</label></div>
   <div class="chk"><input type="checkbox" id="expOv" checked><label for="expOv">Sertakan hasil Cobb di PNG</label></div>
 
@@ -230,10 +231,10 @@ function drawCobb(x,W,handles){
           }
         });
       }
-      const tx=Math.min(Math.max(...xs)+14*u,W-135*u),ty=(m1[1]+m2[1])/2;
-      x.font=(15*u)+'px "IBM Plex Sans",sans-serif';x.textBaseline='middle';
+      const tx=Math.min(Math.max(...xs)+14*u,W-$('fs').value*u*9),ty=(m1[1]+m2[1])/2;
+      x.font='600 '+($('fs').value*u)+'px "IBM Plex Sans",sans-serif';x.textBaseline='middle';
       const txt='Angle : '+a.toFixed(1)+' deg';
-      x.lineWidth=3.5*u;x.strokeStyle='#000';x.strokeText(txt,tx,ty);
+      x.lineWidth=$('fs').value*u/4;x.strokeStyle='#000';x.strokeText(txt,tx,ty);
       x.fillStyle='#fff';x.fillText(txt,tx,ty);
     }
     if(handles&&S.cobb){
@@ -297,7 +298,8 @@ $('cobbNew').onclick=()=>{
   S.act=S.cv.length-1;list();setCobb(true);
 };
 $('cobbReset').onclick=()=>{S.cv=[[]];S.act=0;list();draw()};
-['perp'].forEach(id=>$(id).onchange=()=>draw());
+$('perp').onchange=()=>draw();
+$('fs').oninput=()=>draw();
 list();
 
 $('ov').oninput=e=>{S.ov=+e.target.value;$('vo').textContent=S.ov+' px';draw()};
